@@ -1,0 +1,11 @@
+/* Filament panel custom theme — автохимия.kz
+ *
+ * @import 'tailwindcss' is provided by Filament's base theme.css.
+ * @source directives tell Tailwind v4 to generate utility classes
+ * for all PHP files used by the SEO module (HtmlString returns, etc.).
+ */
+@import '/vendor/filament/filament/resources/css/theme.css';
+
+@source '../../app/Filament';
+@source '../../app/Http/Controllers';
+@source '../../resources/views';

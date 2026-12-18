@@ -2,7 +2,14 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "vite",
+    "build": "vite build",
     "playwright:install": "playwright install chromium"
+  },
+  "devDependencies": {
+    "vite": "^6.0",
+    "laravel-vite-plugin": "^1.2",
+    "@tailwindcss/vite": "^4.0"
   },
   "dependencies": {
     "playwright": "^1.56.0"
