@@ -20,6 +20,11 @@ class Category extends Model
         'show_on_homepage' => 'boolean',
     ];
 
+    public function scopeActive(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query; // SoftDeletes global scope already excludes deleted rows
+    }
+
     public function parent(): BelongsTo
     {
         return $this->belongsTo(Category::class, 'parent_id');

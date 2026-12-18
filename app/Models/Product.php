@@ -135,6 +135,17 @@ class Product extends Model
             ->where('slug', '<>', '');
     }
 
+    // SEO module compatibility aliases
+    public function scopeActive(Builder $query): Builder
+    {
+        return $this->scopeVisibleOnStorefront($query);
+    }
+
+    public function scopeInStock(Builder $query): Builder
+    {
+        return $query->where('quantity', '>', 0);
+    }
+
     public function scopeOrderByStorefrontPriority(Builder $query): Builder
     {
         return $query

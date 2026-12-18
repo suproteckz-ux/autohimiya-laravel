@@ -17,6 +17,11 @@ class Brand extends Model
         'show_on_homepage' => 'boolean',
     ];
 
+    public function scopeActive(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query; // SoftDeletes global scope already excludes deleted rows
+    }
+
     public function products(): HasMany
     {
         return $this->hasMany(Product::class);

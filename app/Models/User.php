@@ -38,4 +38,9 @@ class User extends Authenticatable implements FilamentUser
     {
         return $panel->getId() === 'admin' && (bool) $this->is_admin;
     }
+
+    public function isManager(): bool
+    {
+        return (bool) $this->is_admin;
+    }
 }
