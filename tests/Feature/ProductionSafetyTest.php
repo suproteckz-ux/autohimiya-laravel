@@ -28,8 +28,16 @@ class ProductionSafetyTest extends TestCase
     {
         $envExample = file_get_contents(base_path('.env.example'));
 
-        $this->assertStringContainsString('APP_URL=https://xn--80aesatk1az7g.kz', $envExample);
+        // Allow www-prefix or bare domain — both are valid punycode forms.
+        // The canonical production URL is https://www.xn--80aesatk1az7g.kz (GSC property).
+        $this->assertMatchesRegularExpression(
+            '/APP_URL=https:\/\/(www\.)?xn--80aesatk1az7g\.kz/',
+            $envExample,
+            '.env.example APP_URL must use punycode domain (www. prefix is optional)'
+        );
+        // Must never contain decoded Cyrillic domain
         $this->assertStringNotContainsString('APP_URL=https://автохимия.kz', $envExample);
+        $this->assertStringNotContainsString('APP_URL=https://www.автохимия.kz', $envExample);
     }
 
     public function test_no_web_or_filament_path_calls_forbidden_process_functions(): void

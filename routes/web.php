@@ -7,7 +7,6 @@ use App\Http\Controllers\Storefront\HomeController;
 use App\Http\Controllers\Storefront\ProductController;
 use App\Http\Controllers\Storefront\RobotsController;
 use App\Http\Controllers\Storefront\SearchController;
-use App\Http\Controllers\Storefront\SitemapController;
 use App\Http\Controllers\KaspiStockFeedController;
 use Illuminate\Support\Facades\Route;
 
@@ -17,7 +16,10 @@ Route::get('/contacts', ContactController::class)->name('contacts');
 Route::get('/category/{slug}', [CategoryController::class, 'show'])->name('categories.show');
 Route::get('/product/{slug}', [ProductController::class, 'show'])->name('products.show');
 Route::get('/search', [SearchController::class, 'index'])->name('search.index');
-Route::get('/sitemap.xml', SitemapController::class)->name('sitemap');
+// Main sitemap: returns a sitemapindex that lists all sub-sitemaps.
+// The old Storefront\SitemapController (flat urlset) is replaced by the
+// index() method on App\Http\Controllers\SitemapController.
+Route::get('/sitemap.xml', [\App\Http\Controllers\SitemapController::class, 'index'])->name('sitemap');
 Route::get('/robots.txt', RobotsController::class)->name('robots');
 
 // Sub-sitemaps (SEO module)

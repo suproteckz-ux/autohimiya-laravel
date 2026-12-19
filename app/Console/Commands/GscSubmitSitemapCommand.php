@@ -20,7 +20,11 @@ class GscSubmitSitemapCommand extends Command
             return self::FAILURE;
         }
 
-        $url = $this->option('url') ?: config('app.url') . '/sitemap.xml';
+        // Use the GSC property URL as the sitemap base, not APP_URL.
+        // The registered GSC property (site_url) may differ from APP_URL in
+        // www-prefix — submitting a non-www URL to a www-prefix property
+        // returns HTTP 400 "Could not process sitemap".
+        $url = $this->option('url') ?: rtrim($setting->site_url, '/') . '/sitemap.xml';
 
         try {
             $client->submitSitemap($setting, $url);

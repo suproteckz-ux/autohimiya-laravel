@@ -8,6 +8,8 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\SeoFilter;
 use App\Models\SeoPage;
+use App\Services\CacheService;
+use App\Support\StorefrontCanonicalUrl;
 use Carbon\Carbon;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
@@ -27,6 +29,44 @@ class SitemapController extends Controller
 {
     private const TTL = 7200; // 2 hours
 
+    // ── Sitemapindex ──────────────────────────────────────────────
+
+    /**
+     * Returns a sitemapindex that lists all sub-sitemaps.
+     * The main /sitemap.xml route points here — Google discovers
+     * sub-sitemaps from this index rather than a single flat urlset.
+     */
+    public function index(): Response
+    {
+        $xml = Cache::remember(CacheService::KEY_SITEMAP_INDEX, self::TTL, function () {
+            $base = StorefrontCanonicalUrl::base();
+
+            $subs = [
+                '/sitemap-products.xml',
+                '/sitemap-categories.xml',
+                '/sitemap-brands.xml',
+                '/sitemap-seo-pages.xml',
+                '/sitemap-seo-filters.xml',
+                '/sitemap-blog.xml',
+            ];
+
+            $items = '';
+            foreach ($subs as $path) {
+                $items .= sprintf(
+                    '<sitemap><loc>%s</loc></sitemap>',
+                    $this->escapeXml($base . $path)
+                );
+            }
+
+            return '<?xml version="1.0" encoding="UTF-8"?>'
+                . '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+                . $items
+                . '</sitemapindex>';
+        });
+
+        return $this->xmlResponse($xml);
+    }
+
     // ── Categories ────────────────────────────────────────────────
 
     public function categories(): Response
@@ -41,7 +81,7 @@ class SitemapController extends Controller
                 ->orderBy('id')
                 ->each(function (Category $cat) use (&$items) {
                     $items .= $this->urlEntry(
-                        loc:        url("/category/{$cat->slug}"),
+                        loc:        StorefrontCanonicalUrl::path("/category/{$cat->slug}"),
                         lastmod:    $cat->updated_at,
                         changefreq: 'weekly',
                         priority:   '0.8'
@@ -82,7 +122,7 @@ class SitemapController extends Controller
                     }
 
                     $items .= $this->urlEntry(
-                        loc:        url("/product/{$product->slug}"),
+                        loc:        StorefrontCanonicalUrl::path("/product/{$product->slug}"),
                         lastmod:    $product->updated_at,
                         changefreq: 'weekly',
                         priority:   '0.8',
@@ -107,7 +147,7 @@ class SitemapController extends Controller
                 ->whereHas('products')
                 ->each(function (Brand $brand) use (&$items) {
                     $items .= $this->urlEntry(
-                        loc:        url("/brand/{$brand->slug}"),
+                        loc:        StorefrontCanonicalUrl::path("/brand/{$brand->slug}"),
                         lastmod:    $brand->updated_at,
                         changefreq: 'weekly',
                         priority:   '0.7'
@@ -130,7 +170,7 @@ class SitemapController extends Controller
                 ->value('updated_at');
 
             $items = $this->urlEntry(
-                loc:        url('/'),
+                loc:        StorefrontCanonicalUrl::path('/'),
                 lastmod:    $lastProduct,
                 changefreq: 'daily',
                 priority:   '1.0'
@@ -144,7 +184,7 @@ class SitemapController extends Controller
                     }
 
                     $items .= $this->urlEntry(
-                        loc:        url("/{$page->slug}"),
+                        loc:        StorefrontCanonicalUrl::path("/{$page->slug}"),
                         lastmod:    $page->updated_at,
                         changefreq: 'monthly',
                         priority:   '0.8'
@@ -173,7 +213,7 @@ class SitemapController extends Controller
                     }
 
                     $items .= $this->urlEntry(
-                        loc:        url("/{$filter->category->slug}/{$filter->brand->slug}"),
+                        loc:        StorefrontCanonicalUrl::path("/{$filter->category->slug}/{$filter->brand->slug}"),
                         lastmod:    $filter->updated_at,
                         changefreq: 'weekly',
                         priority:   '0.7'
@@ -208,7 +248,7 @@ class SitemapController extends Controller
                     }
 
                     $items .= $this->urlEntry(
-                        loc:        url("/blog/{$post->slug}"),
+                        loc:        StorefrontCanonicalUrl::path("/blog/{$post->slug}"),
                         lastmod:    $post->updated_at,
                         changefreq: 'monthly',
                         priority:   '0.6',

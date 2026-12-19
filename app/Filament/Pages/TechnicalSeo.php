@@ -56,7 +56,8 @@ class TechnicalSeo extends Page
                         Notification::make()->title('GSC не настроен')->danger()->send();
                         return;
                     }
-                    GscSubmitSitemapJob::dispatch(config('app.url') . '/sitemap.xml');
+                    // Sitemap URL must match the registered GSC property prefix, not APP_URL.
+                    GscSubmitSitemapJob::dispatch(rtrim($setting->site_url, '/') . '/sitemap.xml');
                     Notification::make()->title('Задание поставлено в очередь')->success()->send();
                 }),
         ];
