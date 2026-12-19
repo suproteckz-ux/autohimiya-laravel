@@ -25,6 +25,12 @@ class GscUrlResolver
         $path = parse_url($url, PHP_URL_PATH) ?? $url;
         $path = rtrim($path, '/');
 
+        // Strip legacy /index.php prefix (old OpenCart/Magento URL format preserved in GSC history)
+        if (str_starts_with($path, '/index.php')) {
+            $path = substr($path, strlen('/index.php'));
+            $path = rtrim($path, '/');
+        }
+
         if ($path === '' || $path === '/') {
             return ['entity_type' => 'page', 'entity_id' => 'home'];
         }

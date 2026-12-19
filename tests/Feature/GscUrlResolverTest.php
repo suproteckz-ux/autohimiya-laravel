@@ -106,4 +106,38 @@ class GscUrlResolverTest extends TestCase
         $result = $this->resolver->resolve('/product/wd40-spray');
         $this->assertSame(['entity_type' => 'product', 'entity_id' => (string) $id], $result);
     }
+
+    public function test_legacy_index_php_product_url_resolves(): void
+    {
+        $id = DB::table('products')->insertGetId([
+            'slug'           => 'mannol-5w30',
+            'name'           => 'Mannol 5W-30',
+            'price'          => 3500,
+            'product_status' => 'active_synced',
+            'created_at'     => now(),
+            'updated_at'     => now(),
+        ]);
+
+        $result = $this->resolver->resolve('https://www.автохимия.kz/index.php/product/mannol-5w30');
+        $this->assertSame(['entity_type' => 'product', 'entity_id' => (string) $id], $result);
+    }
+
+    public function test_legacy_index_php_category_url_resolves(): void
+    {
+        $id = DB::table('categories')->insertGetId([
+            'slug'       => 'antifriz',
+            'name'       => 'Антифриз',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $result = $this->resolver->resolve('/index.php/category/antifriz');
+        $this->assertSame(['entity_type' => 'category', 'entity_id' => (string) $id], $result);
+    }
+
+    public function test_legacy_index_php_home_url_resolves(): void
+    {
+        $result = $this->resolver->resolve('https://www.автохимия.kz/index.php/');
+        $this->assertSame(['entity_type' => 'page', 'entity_id' => 'home'], $result);
+    }
 }

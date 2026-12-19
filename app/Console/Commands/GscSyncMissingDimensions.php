@@ -85,15 +85,6 @@ class GscSyncMissingDimensions extends Command
 
         $this->line('К импорту: ' . implode(', ', $targets));
 
-        // Warn about dimensions that require a full sync
-        $needFullSync = array_intersect($targets, ['daily', 'country', 'device']);
-        if (!empty($needFullSync) && !in_array('page', $targets) && !in_array('query', $targets) && !in_array('page_query', $targets)) {
-            $this->warn(
-                'Измерения daily/country/device импортируются только через полный синк (gsc:sync-incremental или «Полный импорт» в настройках GSC). '
-                . 'Запустите «Полный импорт (16 мес.)» в /admin/gsc-settings — он безопасен (UPSERT).'
-            );
-        }
-
         if ($dryRun) {
             $this->info('DRY RUN завершён.');
             return self::SUCCESS;
@@ -132,6 +123,10 @@ class GscSyncMissingDimensions extends Command
             'page'       => $sync->runPageStatsSync($setting, $months, $pageSize, $resume),
             'query'      => $sync->runQueryStatsSync($setting, $months, $pageSize, $resume),
             'page_query' => $sync->runPageQuerySync($setting, $months, $pageSize, $resume),
+            // Small dims via runDimensionSync (JOB_LOCK_TTL is fine — they complete in seconds)
+            'daily'      => $sync->runDimensionSync($setting, 'daily', $months, resume: false),
+            'country'    => $sync->runDimensionSync($setting, 'country', $months, resume: false),
+            'device'     => $sync->runDimensionSync($setting, 'device', $months, resume: false),
             default      => null,
         };
     }
