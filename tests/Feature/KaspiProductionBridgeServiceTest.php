@@ -23,8 +23,9 @@ class KaspiProductionBridgeServiceTest extends TestCase
         parent::setUp();
 
         config([
-            'services.kaspi.production_api_url' => 'https://production.test/api/internal/kaspi-content/import',
-            'services.kaspi.production_api_token' => 'local-secret',
+            'services.kaspi.production_api_url'        => 'https://production.test/api/internal/kaspi-content/import',
+            'services.kaspi.production_candidates_url'  => '',
+            'services.kaspi.production_api_token'       => 'local-secret',
         ]);
     }
 

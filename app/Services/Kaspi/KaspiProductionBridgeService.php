@@ -24,6 +24,7 @@ class KaspiProductionBridgeService
         $dryRun = (bool) ($options['dry_run'] ?? false);
         $force = (bool) ($options['force'] ?? false);
         $debug = (bool) ($options['debug'] ?? false);
+        $onRow = $options['progress_callback'] ?? null;
         if (array_values(array_filter((array) ($options['sku'] ?? []), 'filled')) === [] && blank($options['limit'] ?? null)) {
             throw new \InvalidArgumentException('Provide --sku or --limit.');
         }
@@ -47,7 +48,9 @@ class KaspiProductionBridgeService
                     if ($push->status === 'sent') {
                         $metrics['unchanged']++;
                         $this->incrementResolutionMetric($metrics, $push, $candidate);
-                        $rows[] = $this->row($candidate, 'skipped', 'already_sent', $push);
+                        $row = $this->row($candidate, 'skipped', 'already_sent', $push);
+                        $rows[] = $row;
+                        if ($onRow) { ($onRow)($row); }
                         continue;
                     }
                 } else {
@@ -57,7 +60,9 @@ class KaspiProductionBridgeService
                 $this->incrementResolutionMetric($metrics, $push, $candidate);
 
                 if ($dryRun) {
-                    $rows[] = $this->row($candidate, 'dry_run', 'production_send_skipped_dry_run', $push);
+                    $row = $this->row($candidate, 'dry_run', 'production_send_skipped_dry_run', $push);
+                    $rows[] = $row;
+                    if ($onRow) { ($onRow)($row); }
                     continue;
                 }
 
@@ -71,11 +76,13 @@ class KaspiProductionBridgeService
                     default => $response['http_status'] >= 400 ? $metrics['failed_system']++ : $metrics['imported']++,
                 };
 
-                $rows[] = $this->row($candidate, $status, 'http_'.$response['http_status'], $push);
+                $row = $this->row($candidate, $status, 'http_'.$response['http_status'], $push);
+                $rows[] = $row;
+                if ($onRow) { ($onRow)($row); }
             } catch (Throwable $exception) {
                 if ($this->isKaspiProductMissing($exception)) {
                     $metrics['kaspi_product_missing']++;
-                    $rows[] = [
+                    $row = [
                         'sku' => $sku,
                         'candidate_status' => $this->candidateStatus($candidate),
                         'kaspi_url' => $candidate['kaspi_product_url'] ?? null,
@@ -90,11 +97,13 @@ class KaspiProductionBridgeService
                         'request_id' => null,
                         'content_hash' => null,
                     ];
+                    $rows[] = $row;
+                    if ($onRow) { ($onRow)($row); }
                     continue;
                 }
 
                 $metrics['failed_system']++;
-                $rows[] = [
+                $row = [
                     'sku' => $sku,
                     'candidate_status' => $this->candidateStatus($candidate),
                     'kaspi_url' => $candidate['kaspi_product_url'] ?? null,
@@ -108,6 +117,8 @@ class KaspiProductionBridgeService
                     'request_id' => null,
                     'content_hash' => null,
                 ];
+                $rows[] = $row;
+                if ($onRow) { ($onRow)($row); }
             }
         }
 
@@ -214,6 +225,7 @@ class KaspiProductionBridgeService
                     ->acceptJson()
                     ->withToken($token)
                     ->withHeaders(['Content-Type' => 'application/json'])
+                    ->withoutRedirecting()
                     ->post($url, $push->collected_payload);
             } catch (ConnectionException $exception) {
                 if ($attempt === 3) {
@@ -234,6 +246,14 @@ class KaspiProductionBridgeService
 
         if (! $response) {
             throw new \RuntimeException('production_api_no_response');
+        }
+
+        // A 3xx here means the configured URL doesn't match the canonical domain.
+        // Guzzle normally follows redirects and silently converts POST→GET, losing the body.
+        // withoutRedirecting() makes this visible so we can fail fast with a clear message.
+        if ($response->redirect()) {
+            $location = $response->header('Location') ?: '(no Location header)';
+            throw new \RuntimeException('production_api_unexpected_redirect:'.$response->status().':'.$location);
         }
 
         return [

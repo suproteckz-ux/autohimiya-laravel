@@ -33,7 +33,8 @@ class AutomationHealthService
         $this->row($rows, 'bootstrap/cache writable', is_writable(base_path('bootstrap/cache')) ? 'yes' : 'no', is_writable(base_path('bootstrap/cache')));
         $this->row($rows, 'APP_ENV', config('app.env'), config('app.env') === 'production' || app()->environment('testing'));
         $this->row($rows, 'APP_DEBUG', config('app.debug') ? 'true' : 'false', ! config('app.debug') || app()->environment('testing'));
-        $this->row($rows, 'APP_URL Punycode', config('app.url'), config('app.url') === 'https://xn--80aesatk1az7g.kz' || app()->environment('testing'));
+        $appUrl = (string) config('app.url');
+        $this->row($rows, 'APP_URL Punycode', $appUrl, str_contains($appUrl, 'xn--80aesatk1az7g.kz') || app()->environment('testing'));
         $this->row($rows, 'PHP version', PHP_VERSION, version_compare(PHP_VERSION, '8.3.0', '>='));
         $this->row($rows, 'Last Paloma sync', SyncLog::query()->where('source', 'paloma')->latest('started_at')->value('started_at') ?: 'never', true);
         $this->row($rows, 'Last Kaspi resolve', KaspiEnrichmentTask::query()->where('source', 'widget_browser')->latest('updated_at')->value('updated_at') ?: 'never', true);
