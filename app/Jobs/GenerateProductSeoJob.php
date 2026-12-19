@@ -54,7 +54,14 @@ class GenerateProductSeoJob implements ShouldQueue
         if ($this->batchId) {
             $batchStatus = SeoGenerationBatch::where('id', $this->batchId)->value('status');
             if ($batchStatus === 'cancelled') {
+                Log::info("GenerateProductSeoJob: batch cancelled — discarding [product #{$this->productId}]");
                 $this->updateBatch('skipped');
+                return;
+            }
+            if ($batchStatus === 'failed') {
+                // Batch was aborted (e.g. budget exhausted). Discard silently — do NOT
+                // increment any counter; the batch is already closed.
+                $this->delete();
                 return;
             }
             if ($batchStatus === 'paused') {
@@ -104,22 +111,29 @@ class GenerateProductSeoJob implements ShouldQueue
             Log::info("GenerateProductSeoJob: batch cancelled mid-generation [product #{$this->productId}]");
             $this->updateBatch('skipped');
         } catch (BudgetLimitException $e) {
-            Log::info("GenerateProductSeoJob: budget limit hit [product #{$this->productId}] period={$e->period} — {$e->getMessage()}");
+            Log::warning("GenerateProductSeoJob: budget limit hit [product #{$this->productId}] period={$e->period} — {$e->getMessage()}");
 
-            // Monthly or unconfigured: never retry; mark skipped so the batch
-            // counter advances and checkCompletion() can eventually close the batch.
-            if ($e->period === 'monthly' || $e->period === 'unconfigured') {
-                $this->updateBatch('skipped');
+            if ($this->batchId) {
+                // Any budget hit inside a batch: abort the whole batch immediately.
+                // The error_message is shown in the admin batch list UI so the
+                // admin knows exactly why the batch stopped — no silent 680×skipped.
+                $batch = SeoGenerationBatch::find($this->batchId);
+                $batch?->markAborted($e->getMessage());
                 $this->delete();
                 return;
             }
 
-            // Daily exhausted — re-queue to tomorrow only when it makes sense
+            // Standalone (no batch context) — keep existing scheduler behaviour
+            if ($e->period === 'monthly' || $e->period === 'unconfigured') {
+                $this->delete();
+                return;
+            }
+
+            // 'daily' standalone auto: re-queue to tomorrow only if daily budget is configured
             if ($this->source === 'auto') {
-                // Auto: only re-queue if at least one daily budget is positive
                 try {
-                    $apDaily  = (float) AutopilotSetting::where('id', 1)->value('daily_budget_usd');
-                    $aiDaily  = (float) SeoAiSetting::where('id', 1)->value('daily_limit_usd');
+                    $apDaily = (float) AutopilotSetting::where('id', 1)->value('daily_budget_usd');
+                    $aiDaily = (float) SeoAiSetting::where('id', 1)->value('daily_limit_usd');
                 } catch (\Throwable) {
                     $apDaily = $aiDaily = 0.0;
                 }
@@ -130,7 +144,7 @@ class GenerateProductSeoJob implements ShouldQueue
                 }
             }
 
-            // Re-queue for start of next day (manual always; auto if daily budget positive)
+            // Re-queue for start of next day (auto with daily budget)
             $this->delete();
             static::dispatch($this->productId, $this->overwritePublished, $this->batchId, $this->source)
                 ->delay(now()->addDay()->startOfDay()->addMinutes(rand(1, 60)));

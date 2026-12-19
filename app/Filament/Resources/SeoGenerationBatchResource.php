@@ -49,6 +49,13 @@ class SeoGenerationBatchResource extends Resource
                         'danger'  => ['failed', 'cancelled'],
                     ]),
 
+                Tables\Columns\TextColumn::make('error_message')
+                    ->label('Причина ошибки')
+                    ->limit(100)
+                    ->placeholder('—')
+                    ->color('danger')
+                    ->wrap(),
+
                 Tables\Columns\TextColumn::make('type')
                     ->label('Тип')
                     ->formatStateUsing(fn ($state) => match($state) {

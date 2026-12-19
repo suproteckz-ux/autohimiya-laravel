@@ -27,7 +27,13 @@ class SeoJobAutopilotGateTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        SeoAiSetting::firstOrCreate(['id' => 1], [])->update(['provider' => 'mock']);
+        SeoAiSetting::firstOrCreate(['id' => 1], [])->update([
+            'provider'        => 'mock',
+            // A small positive budget is required so 'auto'-source jobs pass the
+            // "unconfigured" budget check inside checkCostLimits(). This test is
+            // about the autopilot GATE, not about budgets.
+            'daily_limit_usd' => 0.10,
+        ]);
         // Disable autopilot — simulates production state during testing
         AutopilotSetting::firstOrCreate(['id' => 1], [])->update(['is_enabled' => false]);
     }

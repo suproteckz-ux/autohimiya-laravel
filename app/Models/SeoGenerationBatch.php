@@ -13,7 +13,7 @@ class SeoGenerationBatch extends Model
         'total_items', 'pilot_limit', 'success_count', 'error_count', 'skipped_count',
         'estimated_cost_usd', 'actual_cost_usd',
         'filter_description', 'started_by',
-        'started_at', 'completed_at',
+        'started_at', 'completed_at', 'error_message',
     ];
 
     protected $casts = [
@@ -22,6 +22,23 @@ class SeoGenerationBatch extends Model
         'estimated_cost_usd' => 'decimal:4',
         'actual_cost_usd'    => 'decimal:4',
     ];
+
+    /**
+     * Abort the batch immediately: set status='failed' and store the reason.
+     * Called when a system-level blocker (e.g. budget exhausted) prevents ALL
+     * remaining jobs from running. Remaining queue jobs should check for 'failed'
+     * status and silently delete themselves without incrementing any counter.
+     */
+    public function markAborted(string $reason): void
+    {
+        static::where('id', $this->id)
+            ->whereIn('status', ['running', 'pending'])
+            ->update([
+                'status'        => 'failed',
+                'error_message' => mb_substr($reason, 0, 500),
+                'completed_at'  => now(),
+            ]);
+    }
 
     public function incrementSuccess(): void
     {

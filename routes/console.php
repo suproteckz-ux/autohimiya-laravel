@@ -17,7 +17,7 @@ Schedule::command('automation:scheduler-heartbeat')
 Schedule::command('automation:run-pending --limit=1')
     ->everyMinute()
     ->withoutOverlapping(12)
-    ->appendOutputTo(storage_path('logs/automation-run-pending.log'));
+    ->sendOutputTo(storage_path('logs/automation-run-pending.log'));
 
 Schedule::command('automation:scheduler-heartbeat --queue')
     ->everyFiveMinutes()
@@ -26,7 +26,7 @@ Schedule::command('automation:scheduler-heartbeat --queue')
 Schedule::command('queue:work --stop-when-empty --tries=3 --timeout=120')
     ->everyFiveMinutes()
     ->withoutOverlapping()
-    ->appendOutputTo(storage_path('logs/automation-queue-work.log'));
+    ->sendOutputTo(storage_path('logs/automation-queue-work.log'));
 
 Schedule::command('automation:queue --type='.AutomationType::PalomaSyncRemains->value.' --source=scheduler')
     ->everyFifteenMinutes()
