@@ -3,8 +3,10 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\SeoGenerationBatchResource\Pages;
+use App\Models\SeoDraft;
 use App\Models\SeoGenerationBatch;
 use Filament\Actions\Action;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -162,6 +164,52 @@ class SeoGenerationBatchResource extends Resource
                     ->requiresConfirmation()
                     ->visible(fn ($record) => in_array($record->status, ['pending', 'running', 'paused']))
                     ->action(fn ($record) => $record->update(['status' => 'cancelled', 'completed_at' => now()])),
+
+                Action::make('publish_batch_drafts')
+                    ->label('Опубликовать черновики')
+                    ->icon('heroicon-o-check-circle')
+                    ->color('success')
+                    ->requiresConfirmation()
+                    ->modalHeading('Опубликовать готовые черновики из задания?')
+                    ->modalDescription('Будут опубликованы черновики без блокирующих предупреждений, созданные в период выполнения этого задания.')
+                    ->visible(fn ($record) => in_array($record->status, ['completed', 'failed', 'paused']) && $record->success_count > 0)
+                    ->action(function ($record) {
+                        $seoGen   = app(\App\Services\Seo\SeoGenerationService::class);
+                        $type     = $record->type;
+                        $approver = auth()->user()?->email;
+
+                        $q = SeoDraft::where('entity_type', $type)
+                            ->where('status', 'draft')
+                            ->where('has_blocking_warnings', false)
+                            ->whereNotNull('meta_title')->where('meta_title', '!=', '')
+                            ->whereNotNull('meta_description')->where('meta_description', '!=', '')
+                            ->whereNotNull('h1')->where('h1', '!=', '');
+
+                        if ($record->started_at) {
+                            $q->where('generated_at', '>=', $record->started_at);
+                        }
+
+                        $published = $skipped = 0;
+                        foreach ($q->get() as $draft) {
+                            try {
+                                $entityId = (int) $draft->entity_id;
+                                if ($type === 'product') {
+                                    $seoGen->publishProductDraft($entityId, $approver);
+                                } else {
+                                    $seoGen->publishCategoryDraft($entityId, $approver);
+                                }
+                                $published++;
+                            } catch (\Throwable) {
+                                $skipped++;
+                            }
+                        }
+
+                        $title = "Опубликовано: {$published}";
+                        if ($skipped) {
+                            $title .= ", не удалось: {$skipped}";
+                        }
+                        Notification::make()->title($title)->success()->send();
+                    }),
             ])
             ->bulkActions([]);
     }

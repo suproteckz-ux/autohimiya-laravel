@@ -159,6 +159,22 @@ class SeoGenerationService
             'h1'               => $result['h1'],
             'seo_text'         => $result['editorial_description'] ?? null,
         ], 'product');
+
+        // One automatic retry when the validator found blocking errors and this is
+        // not already a retry (rejectionReason != null means we are the retry).
+        if (!empty($validation['errors']) && is_null($rejectionReason)) {
+            Log::info("SEO: auto-retry product #{$productId}, errors: " . implode('; ', $validation['errors']));
+            $result      = $this->ai->generateProductSeo($productData, $cancelCheck, $this->buildRetryHint($validation['errors']));
+            $warnings    = (array) ($result['warnings'] ?? []);
+            $missingInfo = (array) ($result['missing_information'] ?? []);
+            $validation  = $this->validator->validate([
+                'meta_title'       => $result['seo_title'],
+                'meta_description' => $result['meta_description'],
+                'h1'               => $result['h1'],
+                'seo_text'         => $result['editorial_description'] ?? null,
+            ], 'product');
+        }
+
         $warnings    = array_merge($warnings, $validation['warnings'], $validation['errors']);
         $hasBlocking = !empty($validation['errors']) || $this->classifyBlockingWarning($warnings);
 
@@ -309,6 +325,21 @@ class SeoGenerationService
             'h1'               => $result['h1'],
             'seo_text'         => $result['editorial_description'] ?? null,
         ], 'category');
+
+        // One automatic retry when validator found blocking errors
+        if (!empty($validation['errors'])) {
+            Log::info("SEO: auto-retry category #{$categoryId}, errors: " . implode('; ', $validation['errors']));
+            $result      = $this->ai->generateCategorySeo($categoryData, $cancelCheck, $this->buildRetryHint($validation['errors']));
+            $warnings    = (array) ($result['warnings'] ?? []);
+            $missingInfo = (array) ($result['missing_information'] ?? []);
+            $validation  = $this->validator->validate([
+                'meta_title'       => $result['seo_title'],
+                'meta_description' => $result['meta_description'],
+                'h1'               => $result['h1'],
+                'seo_text'         => $result['editorial_description'] ?? null,
+            ], 'category');
+        }
+
         $warnings    = array_merge($warnings, $validation['warnings'], $validation['errors']);
         $hasBlocking = !empty($validation['errors']) || $this->classifyBlockingWarning($warnings);
 
@@ -577,6 +608,20 @@ class SeoGenerationService
     // ─────────────────────────────────────────────────────────────────
     // Private helpers
     // ─────────────────────────────────────────────────────────────────
+
+    /**
+     * Build a rejection hint for the AI retry, listing the specific validator errors.
+     * Injected as $rejectionReason into the prompt builder so it appears in the prompt.
+     */
+    private function buildRetryHint(array $validationErrors): string
+    {
+        $errorList = implode('; ', $validationErrors);
+        return "Предыдущая генерация содержала следующие ошибки: {$errorList}. "
+             . "Обязательно исправь все ошибки в этом ответе. "
+             . "Если meta_description оборвался незаконченным предложением — "
+             . "напиши полное законченное предложение до 155 символов, заканчивающееся точкой. "
+             . "Если seo_title слишком длинный — сократи до 63 символов, сохранив бренд и ключевые слова.";
+    }
 
     private function classifyBlockingWarning(array $warnings): bool
     {

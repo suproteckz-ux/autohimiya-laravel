@@ -33,6 +33,11 @@ class GenerateCategorySeoJob implements ShouldQueue
         // Batch control
         if ($this->batchId) {
             $batchStatus = SeoGenerationBatch::where('id', $this->batchId)->value('status');
+            if ($batchStatus === 'failed') {
+                // Batch was aborted (e.g. budget exhausted). Discard silently.
+                $this->delete();
+                return;
+            }
             if ($batchStatus === 'cancelled') {
                 $this->updateBatch('skipped');
                 return;
@@ -65,8 +70,13 @@ class GenerateCategorySeoJob implements ShouldQueue
             Log::info("GenerateCategorySeoJob: batch cancelled mid-generation [category #{$this->categoryId}]");
             $this->updateBatch('skipped');
         } catch (BudgetLimitException $e) {
-            Log::info("GenerateCategorySeoJob: budget limit [category #{$this->categoryId}] — {$e->getMessage()}");
-            $this->updateBatch('skipped');
+            Log::warning("GenerateCategorySeoJob: budget limit [category #{$this->categoryId}] period={$e->period} — {$e->getMessage()}");
+            if ($this->batchId) {
+                $batch = SeoGenerationBatch::find($this->batchId);
+                $batch?->markAborted($e->getMessage());
+                $this->delete();
+                return;
+            }
             $this->delete();
             return;
         } catch (\Throwable $e) {

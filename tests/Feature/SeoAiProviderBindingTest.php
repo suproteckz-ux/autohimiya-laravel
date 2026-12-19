@@ -147,9 +147,9 @@ class SeoAiProviderBindingTest extends TestCase
         $this->assertSame(0, $batch->error_count);
     }
 
-    // ─── GenerateCategorySeoJob — budget limit increments batch ───────
+    // ─── GenerateCategorySeoJob — budget limit aborts batch ──────────
 
-    public function test_category_job_increments_batch_skipped_on_budget_limit(): void
+    public function test_category_job_aborts_batch_on_budget_limit(): void
     {
         SeoAiSetting::firstOrCreate(['id' => 1], [])->update([
             'provider'          => 'openai',
@@ -198,7 +198,11 @@ class SeoAiProviderBindingTest extends TestCase
         app()->call([$job, 'handle']);
 
         $batch->refresh();
-        $this->assertSame(1, $batch->skipped_count, 'skipped_count must increment when budget is exhausted');
+        // AX-SEO-04.1 parity: budget hit in a category batch aborts the whole batch
+        // (matches GenerateProductSeoJob behaviour — no silent per-item skips).
+        $this->assertSame('failed', $batch->status, 'batch must be aborted when budget is exhausted');
+        $this->assertNotEmpty($batch->error_message, 'batch must carry a reason for the abort');
+        $this->assertSame(0, $batch->skipped_count, 'skipped_count must NOT increment on budget abort');
         $this->assertSame(0, $batch->error_count);
     }
 }

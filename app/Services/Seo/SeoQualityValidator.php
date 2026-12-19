@@ -71,6 +71,14 @@ class SeoQualityValidator
             $errors[] = 'Meta Title слишком короткий (' . mb_strlen($title) . ' симв.). Минимум 15.';
         }
 
+        // ── Blocking: description ends mid-sentence ───────────────────
+        // Cyrillic text generated with max_tokens too low can be cut inside a JSON
+        // string value while finish_reason stays 'stop' (valid JSON but incomplete
+        // content). A correct Russian description always ends with a terminator.
+        if ($desc !== '' && !preg_match('/[.!?»…"]$/u', $desc)) {
+            $errors[] = 'Meta Description заканчивается незаконченным предложением. Текст должен заканчиваться точкой или другим знаком завершения.';
+        }
+
         // ── Blocking: internal accounting codes ───────────────────
         foreach (['meta_title' => $title, 'h1' => $h1] as $fieldName => $value) {
             if ($value !== '' && preg_match(self::INTERNAL_CODE_PATTERN, $value)) {

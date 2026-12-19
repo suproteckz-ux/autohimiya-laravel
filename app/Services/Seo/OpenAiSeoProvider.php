@@ -340,7 +340,7 @@ class OpenAiSeoProvider implements SeoAiProvider
 
 ТРЕБОВАНИЯ К ПОЛЯМ:
 seo_title:
-- 45–65 символов
+- СТРОГО не более 65 символов — превышение недопустимо
 - Структура: [Бренд] [Название/Модель] [Ключевая характеристика] — автохимия.kz
 - Включает то, что реально ищут в поиске (бренд + тип + объём/вязкость)
 - Не дублирует h1 дословно
@@ -348,10 +348,11 @@ seo_title:
 
 meta_description:
 - 120–155 символов
+- ОБЯЗАТЕЛЬНО заканчивай законченным предложением с точкой (или «!»/«?»). НИКОГДА не обрывай на середине фразы — это критическая ошибка.
 - 2–3 конкретных технических параметра + коммерческое намерение
 - Алматы, доставка по Казахстану когда уместно
 - Мягкий, не агрессивный призыв к действию
-- Пример: «Синтетическое масло Liqui Moly 5W-40, допуск MB 229.5. Защита при -35°C. Купить в Алматы, доставка по Казахстану»
+- Пример: «Синтетическое масло Liqui Moly 5W-40, допуск MB 229.5. Защита при -35°C. Купить в Алматы, доставка по Казахстану.»
 
 h1:
 - 25–70 символов
@@ -403,12 +404,13 @@ PROMPT;
 
 ТРЕБОВАНИЯ К ПОЛЯМ:
 seo_title:
-- 45–65 символов
+- СТРОГО не более 65 символов — превышение недопустимо
 - «Купить [категория] в Алматы — автохимия.kz» или «[Категория]: [ключевые бренды/типы] — автохимия.kz»
 - Используй реальные бренды из переданных данных если они есть
 
 meta_description:
 - 120–155 символов
+- ОБЯЗАТЕЛЬНО заканчивай законченным предложением с точкой (или «!»/«?»). НИКОГДА не обрывай на середине фразы — это критическая ошибка.
 - Что именно найдёт покупатель (типы продуктов, бренды из данных)
 - Упомяни Алматы и/или доставку по Казахстану
 - НЕ указывай конкретное количество товаров
@@ -563,17 +565,72 @@ PROMPT;
         $brand = ($data['brand'] ?? null) && ($data['brand'] !== 'No brand') ? $data['brand'] : null;
         $name  = $data['name'] ?? 'Товар';
 
+        $rawTitle = $this->str($parsed['seo_title'] ?? null) ?: mb_substr(($brand ? $brand . ' ' : '') . $name . ' — автохимия.kz', 0, 70);
+        $rawDesc  = $this->str($parsed['meta_description'] ?? null) ?: '';
+        $warnings = (array) ($parsed['warnings'] ?? []);
+
+        // Smart-truncate over-length values as a safety net for cases where
+        // OpenAI Structured Outputs cuts a string mid-token to stay within
+        // max_tokens (finish_reason='stop', not 'length' — so the existing
+        // length check doesn't fire).
+        $title = $this->smartTruncateAtWord($rawTitle, 70);
+        if ($title !== $rawTitle) {
+            $warnings[] = 'seo_title был автоматически сокращён до ' . mb_strlen($title) . ' символов (граница слова). Проверьте читаемость.';
+        }
+
+        $desc = $this->smartTruncateAtSentence($rawDesc, 160);
+        if ($desc !== $rawDesc && mb_strlen($rawDesc) > 160) {
+            $warnings[] = 'meta_description был автоматически сокращён до границы предложения.';
+        }
+
         return [
-            'seo_title'             => $this->str($parsed['seo_title'] ?? null) ?: mb_substr(($brand ? $brand . ' ' : '') . $name . ' — автохимия.kz', 0, 70),
-            'meta_description'      => $this->str($parsed['meta_description'] ?? null) ?: '',
+            'seo_title'             => $title,
+            'meta_description'      => $desc,
             'h1'                    => $this->str($parsed['h1'] ?? null) ?: $name,
             'editorial_description' => $this->str($parsed['editorial_description'] ?? null) ?: '',
             'primary_keyword'       => $this->str($parsed['primary_keyword'] ?? null) ?: '',
             'secondary_keywords'    => (array) ($parsed['secondary_keywords'] ?? []),
             'search_intent'         => $this->str($parsed['search_intent'] ?? 'commercial'),
-            'warnings'              => (array) ($parsed['warnings'] ?? []),
+            'warnings'              => $warnings,
             'missing_information'   => (array) ($parsed['missing_information'] ?? []),
         ];
+    }
+
+    /**
+     * Truncate at the last word boundary within $max characters.
+     * Falls back to hard cut if no space is found in the second half.
+     */
+    private function smartTruncateAtWord(string $text, int $max): string
+    {
+        if (mb_strlen($text) <= $max) {
+            return $text;
+        }
+        $truncated = mb_substr($text, 0, $max);
+        $lastSpace = mb_strrpos($truncated, ' ');
+        return ($lastSpace !== false && $lastSpace > (int) ($max * 0.6))
+            ? trim(mb_substr($truncated, 0, $lastSpace))
+            : $truncated;
+    }
+
+    /**
+     * Truncate at the last sentence boundary within $max characters.
+     * If no sentence boundary exists, falls back to last word boundary.
+     */
+    private function smartTruncateAtSentence(string $text, int $max): string
+    {
+        if (mb_strlen($text) <= $max) {
+            return $text;
+        }
+        $segment = mb_substr($text, 0, $max);
+        // Find the last sentence-ending punctuation in the segment
+        if (preg_match('/(.*[.!?»])/su', $segment, $m) && mb_strlen(trim($m[1])) > 60) {
+            return trim($m[1]);
+        }
+        // No clean sentence boundary — fall back to word boundary
+        $lastSpace = mb_strrpos($segment, ' ');
+        return ($lastSpace !== false && $lastSpace > 60)
+            ? trim(mb_substr($segment, 0, $lastSpace))
+            : $segment;
     }
 
     private function str(?string $value): string
