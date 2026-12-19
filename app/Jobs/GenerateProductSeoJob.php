@@ -104,8 +104,10 @@ class GenerateProductSeoJob implements ShouldQueue
         } catch (BudgetLimitException $e) {
             Log::info("GenerateProductSeoJob: budget limit hit [product #{$this->productId}] period={$e->period} — {$e->getMessage()}");
 
-            // Monthly or unconfigured: never retry (would fail again the next day)
+            // Monthly or unconfigured: never retry; mark skipped so the batch
+            // counter advances and checkCompletion() can eventually close the batch.
             if ($e->period === 'monthly' || $e->period === 'unconfigured') {
+                $this->updateBatch('skipped');
                 $this->delete();
                 return;
             }

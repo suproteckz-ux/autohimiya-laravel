@@ -66,6 +66,7 @@ class GenerateCategorySeoJob implements ShouldQueue
             $this->updateBatch('skipped');
         } catch (BudgetLimitException $e) {
             Log::info("GenerateCategorySeoJob: budget limit [category #{$this->categoryId}] — {$e->getMessage()}");
+            $this->updateBatch('skipped');
             $this->delete();
             return;
         } catch (\Throwable $e) {
