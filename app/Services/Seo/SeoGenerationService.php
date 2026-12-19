@@ -74,19 +74,22 @@ class SeoGenerationService
                 'p.brand_id',
                 'b.name as brand',
                 'c.name as category',
-                // Attributes are stored in product_attributes table in this project.
-                // Build a JSON array for the AI context via subquery.
-                DB::raw('(SELECT JSON_ARRAYAGG(JSON_OBJECT(\'name\', pa.name, \'value\', pa.value))
-                          FROM product_attributes pa
-                          WHERE pa.product_id = p.id
-                          ORDER BY pa.sort_order
-                          LIMIT 15) as attributes'),
             )
             ->first();
 
         if (!$product) {
             throw new \RuntimeException("Товар не найден: #{$productId}");
         }
+
+        // Separate query — avoids JSON_ARRAYAGG correlated subquery with ORDER BY/LIMIT
+        // which is incompatible with MySQL ONLY_FULL_GROUP_BY (error 1140).
+        $attributes = DB::table('product_attributes')
+            ->where('product_id', $productId)
+            ->orderBy('sort_order')
+            ->limit(15)
+            ->get(['name', 'value'])
+            ->map(fn ($row) => ['name' => $row->name, 'value' => $row->value])
+            ->toArray();
 
         $existing = SeoDraft::forEntity('product', (string) $productId)->orderByDesc('created_at')->first();
 
@@ -137,7 +140,7 @@ class SeoGenerationService
             'category_path' => $categoryPath ?? '',
             'description'   => $product->description,
             'existing_seo'  => $existingSeo,
-            'attributes'    => $product->attributes,
+            'attributes'    => $attributes,
             'in_stock'      => (bool) $product->in_stock,
             'quantity'      => (int) ($product->quantity ?? 0),
             'gsc_stats'     => $gscData['stats'] ?? null,
