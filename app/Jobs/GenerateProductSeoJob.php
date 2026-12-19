@@ -41,9 +41,11 @@ class GenerateProductSeoJob implements ShouldQueue
 
     public function handle(SeoGenerationService $seoGen): void
     {
-        // Gate: auto jobs re-check the master switch even if it changed after dispatch
-        if ($this->source === 'auto' && !AutopilotSetting::isEnabled()) {
-            Log::info("GenerateProductSeoJob: dropped — autopilot is_enabled=false [product #{$this->productId}]");
+        // Autopilot gate: only for scheduler-dispatched jobs (source='auto', no batch context).
+        // Jobs with a batchId originate from the admin batch UI and must always run,
+        // even when autopilot is disabled — also covers jobs serialised before the
+        // `source` parameter existed (they default to 'auto' on deserialisation).
+        if ($this->source === 'auto' && $this->batchId === null && !AutopilotSetting::isEnabled()) {
             $this->delete();
             return;
         }
